@@ -6,7 +6,6 @@ package bodyprocessors
 import (
 	"io"
 	"strconv"
-	"strings"
 
 	"github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
 	"github.com/corazawaf/coraza/v3/internal/collections"
@@ -17,12 +16,10 @@ type urlencodedBodyProcessor struct {
 }
 
 func (*urlencodedBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.TransactionVariables, options plugintypes.BodyProcessorOptions) error {
-	buf := new(strings.Builder)
-	if _, err := io.Copy(buf, reader); err != nil {
+	b, err := requestBody(reader, v)
+	if err != nil {
 		return err
 	}
-
-	b := buf.String()
 	// ParseQuery itself stops once options.ArgumentLimit total pairs have
 	// been parsed (see GHSA-3ww9-vw83-9w5x): the copy below never needs to
 	// re-enforce the cap, since values can never hold more than the limit.
@@ -37,8 +34,6 @@ func (*urlencodedBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.T
 	}
 	v.RequestBody().(*collections.Single).Set(b)
 	v.RequestBodyLength().(*collections.Single).Set(bodyLen)
-	v.RawRequestBody().(*collections.Single).Set(b)
-	v.RawRequestBodyLength().(*collections.Single).Set(bodyLen)
 	return nil
 }
 

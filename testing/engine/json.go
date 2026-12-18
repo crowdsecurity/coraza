@@ -117,6 +117,8 @@ var _ = profile.RegisterProfile(profile.Profile{
 								1111,
 								1200,
 								1201,
+								1300,
+								1301,
 							},
 							NonTriggeredRules: []int{
 								103,
@@ -163,6 +165,10 @@ SecRule ARGS_POST:json.test "@eq 123" "id:1200, phase:2, log, block"
 SecRule ARGS_POST:json.test3.0 "@eq 22" "id:1201, phase:2, log, block"
 SecRule ARGS_POST:json.test3.1 "@eq 44" "id:1202, phase:2, log, block"
 SecRule ARGS_POST:json.test3.2 "@eq 55" "id:1203, phase:2, log, block"
+
+# RAW_REQUEST_BODY is populated even though the truncated body fails to parse
+SecRule RAW_REQUEST_BODY "@contains test3" "id:1300, phase:2, log, block"
+SecRule RAW_REQUEST_BODY_LENGTH "@eq 40" "id:1301, phase:2, log, block"
 
 SecRule RESPONSE_ARGS:json.test4 "@eq 3" "id: 1011, phase:4, log, block"
 `,

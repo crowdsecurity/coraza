@@ -1184,6 +1184,23 @@ func (tx *Transaction) ProcessRequestBody() (*types.Interruption, error) {
 		tx.WAF.Rules.Eval(types.PhaseRequestBody, tx)
 		return tx.interruption, nil
 	}
+
+	// RAW_REQUEST_BODY is populated here rather than by each body processor, so
+	// that rules see it even when the processor is unknown or fails to parse
+	// the body. Processors are handed a reader over the same string: the
+	// built-in ones use RAW_REQUEST_BODY directly instead of copying it again.
+	var rawBody strings.Builder
+	rawBody.Grow(int(tx.requestBodyBuffer.length))
+	if _, err := io.Copy(&rawBody, reader); err != nil {
+		tx.debugLogger.Error().Err(err).Msg("Failed to read request body")
+		tx.generateRequestBodyError(err)
+		tx.WAF.Rules.Eval(types.PhaseRequestBody, tx)
+		return tx.interruption, nil
+	}
+	raw := rawBody.String()
+	tx.variables.rawRequestBody.Set(raw)
+	tx.variables.rawRequestBodyLength.Set(strconv.Itoa(len(raw)))
+
 	bodyprocessor, err := bodyprocessors.GetBodyProcessor(rbp)
 	if err != nil {
 		tx.generateRequestBodyError(errors.New("invalid body processor"))
@@ -1195,7 +1212,7 @@ func (tx *Transaction) ProcessRequestBody() (*types.Interruption, error) {
 		Str("body_processor", rbp).
 		Msg("Attempting to process request body")
 
-	if err := bodyprocessor.ProcessRequest(reader, tx.Variables(), plugintypes.BodyProcessorOptions{
+	if err := bodyprocessor.ProcessRequest(strings.NewReader(raw), tx.Variables(), plugintypes.BodyProcessorOptions{
 		Mime:                      mimeType,
 		StoragePath:               tx.WAF.UploadDir,
 		RequestBodyRecursionLimit: tx.WAF.RequestBodyJsonDepthLimit,
