@@ -4,33 +4,24 @@
 package bodyprocessors
 
 import (
-	"bytes"
 	"encoding/xml"
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
-	"github.com/corazawaf/coraza/v3/internal/collections"
 )
 
 type xmlBodyProcessor struct {
 }
 
 func (*xmlBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.TransactionVariables, options plugintypes.BodyProcessorOptions) error {
-	// Set RAW_REQUEST_BODY no matter what
-	body, err := io.ReadAll(reader)
+	body, err := requestBody(reader, v)
 	if err != nil {
 		return err
 	}
 
-	v.RawRequestBody().(*collections.Single).Set(string(body))
-	v.RawRequestBodyLength().(*collections.Single).Set(strconv.Itoa(len(body)))
-
-	reader = bytes.NewReader(body)
-
-	values, contents, err := readXML(reader)
+	values, contents, err := readXML(strings.NewReader(body))
 	if err != nil {
 		return err
 	}

@@ -21,14 +21,13 @@ type jsonBodyProcessor struct{}
 var _ plugintypes.BodyProcessor = &jsonBodyProcessor{}
 
 func (js *jsonBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.TransactionVariables, bpo plugintypes.BodyProcessorOptions) error {
-	// Read the entire body into memory for two purposes:
+	// The entire body is needed for two purposes:
 	// 1. Store raw JSON in TX variables for operators like @validateSchema
 	// 2. Parse and flatten for ARGS_POST collection
-	s := strings.Builder{}
-	if _, err := io.Copy(&s, reader); err != nil {
+	ss, err := requestBody(reader, v)
+	if err != nil {
 		return err
 	}
-	ss := s.String()
 	// Process with recursion limit
 	col := v.ArgsPost()
 	data, truncated, err := readJSON(ss, bpo.RequestBodyRecursionLimit, bpo.ArgumentLimit)
@@ -53,10 +52,6 @@ func (js *jsonBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.Tran
 	if err != nil {
 		return err
 	}
-
-	// Always set RAW_REQUEST_BODY
-	v.RawRequestBody().(*collections.Single).Set(ss)
-	v.RawRequestBodyLength().(*collections.Single).Set(strconv.Itoa(s.Len()))
 
 	// Store the raw JSON in the TX variable for validateSchema
 	// This is needed because RequestBody is a Single interface without a Set method
