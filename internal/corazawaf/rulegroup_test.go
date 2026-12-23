@@ -4,9 +4,13 @@
 package corazawaf
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/corazawaf/coraza/v3/experimental/plugins/macro"
+	"github.com/corazawaf/coraza/v3/types"
+	"github.com/corazawaf/coraza/v3/types/variables"
 )
 
 func newTestRule(id int) *Rule {
@@ -81,7 +85,7 @@ func TestRuleGroupDeleteByMsg(t *testing.T) {
 		if rg.Count() != 1 {
 			t.Error("Expected only the rule without msg to remain")
 		}
-		if rg.GetRules()[0].ID_ != 2 {
+		if rg.FindByID(2) == nil {
 			t.Error("Expected the rule without msg to be kept")
 		}
 	})
@@ -113,7 +117,60 @@ func TestRuleGroupDeleteByID(t *testing.T) {
 	}
 
 	rg.DeleteByRange(2, 4)
-	if rg.Count() != 1 || rg.GetRules()[0].ID() != 5 {
+	if rg.Count() != 1 || rg.FindByID(5) == nil {
 		t.Fatal("Unexpected remaining rule in the rulegroup")
+	}
+}
+
+func TestRuleGroupEvalEmptiesTransformationCache(t *testing.T) {
+	// Up to the threshold the map is emptied in place and reused, past it the map
+	// is replaced. That the cache is empty after the phase is checked by
+	// TestTransformationCacheAcrossRules. This is not an engine profile because
+	// rules cannot tell a reused map from a new one.
+	tests := []struct {
+		entries  int
+		replaced bool
+	}{
+		{entries: 2, replaced: false},
+		{entries: maxRetainedTransformationCacheEntries, replaced: false},
+		{entries: maxRetainedTransformationCacheEntries + 1, replaced: true},
+	}
+	for _, tt := range tests {
+		n := tt.entries
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			r := newTestRule(1)
+			r.Phase_ = types.PhaseRequestHeaders
+			if err := r.AddVariable(variables.ArgsGet, "", false); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.AddTransformation("lowercase", func(input string) (string, bool, error) {
+				return strings.ToLower(input), true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			r.SetOperator(&dummyEqOperator{}, "@eq", "0")
+
+			waf := NewWAF()
+			waf.ArgumentLimit = n
+			if err := waf.Rules.Add(r); err != nil {
+				t.Fatal(err)
+			}
+			tx := waf.NewTransaction()
+			defer tx.Close()
+			before := tx.transformationCache
+			for i := 0; i < n; i++ {
+				tx.AddGetRequestArgument("arg"+strconv.Itoa(i), "Value"+strconv.Itoa(i))
+			}
+			tx.ProcessRequestHeaders()
+
+			if got := tx.variables.argsGet.Len(); got != n {
+				t.Fatalf("got %d arguments, want %d", got, n)
+			}
+			// A sentinel written through the old map shows whether it is still the cache.
+			before[transformationKey{transformationsID: -1}] = transformationValue{}
+			if replaced := len(tx.transformationCache) == 0; replaced != tt.replaced {
+				t.Errorf("cache map replaced = %t, want %t", replaced, tt.replaced)
+			}
+		})
 	}
 }

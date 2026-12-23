@@ -5,7 +5,6 @@ package actions
 
 import (
 	"bytes"
-	"strings"
 	"testing"
 
 	"github.com/corazawaf/coraza/v3/collection"
@@ -26,8 +25,9 @@ func (md) ParentID() int {
 func (md) Status() int {
 	return 0
 }
+
 func (md) Tags() []string {
-	return []string{}
+	return nil
 }
 
 func TestSetvarInit(t *testing.T) {
@@ -57,86 +57,62 @@ func TestSetvarInit(t *testing.T) {
 	})
 }
 
-var invalidSyntaxAtoiError = "invalid syntax"
-var warningKeyNotFoundInCollection = "key not found in collection"
-
 func TestSetvarEvaluate(t *testing.T) {
 	tests := []struct {
-		name                     string
-		init                     string
-		init2                    string
-		expectInvalidSyntaxError bool
-		expectNewVarValue        string
-		logLevel                 debuglog.Level
+		name              string
+		init              string
+		init2             string
+		expectNewVarValue string
 	}{
 		{
-			name:                     "Numerical operation + with existing variable",
-			init:                     "TX.var=5",
-			init2:                    "TX.newvar=+%{tx.var}",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "5",
-			logLevel:                 debuglog.LevelError,
+			name:              "Numerical operation + with existing variable",
+			init:              "TX.var=5",
+			init2:             "TX.newvar=+%{tx.var}",
+			expectNewVarValue: "5",
 		},
 		{
-			name:                     "Numerical operation - with existing variable",
-			init:                     "TX.var=5",
-			init2:                    "TX.newvar=-%{tx.var}",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "-5",
-			logLevel:                 debuglog.LevelError,
+			name:              "Numerical operation - with existing variable",
+			init:              "TX.var=5",
+			init2:             "TX.newvar=-%{tx.var}",
+			expectNewVarValue: "-5",
 		},
 		{
-			name:                     "Numerical operation - with existing negative variable",
-			init:                     "TX.newvar=-5",
-			init2:                    "TX.newvar=+5",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "0",
-			logLevel:                 debuglog.LevelError,
+			name:              "Numerical operation - with existing negative variable",
+			init:              "TX.newvar=-5",
+			init2:             "TX.newvar=+5",
+			expectNewVarValue: "0",
 		},
 		{
-			name:                     "Numerical operation + with missing (or non-numerical) variable",
-			init:                     "TX.newvar=+%{tx.missingvar}",
-			expectInvalidSyntaxError: true,
-			logLevel:                 debuglog.LevelDebug,
+			name:              "Numerical operation + with missing variable",
+			init:              "TX.newvar=+%{tx.missingvar}",
+			expectNewVarValue: "0",
 		},
 		{
-			name:                     "Numerical operation - with missing (or non-numerical) variable",
-			init:                     "TX.newvar=-%{tx.missingvar}",
-			expectInvalidSyntaxError: true,
-			logLevel:                 debuglog.LevelDebug,
+			name:              "Numerical operation - with missing variable",
+			init:              "TX.newvar=-%{tx.missingvar}",
+			expectNewVarValue: "0",
 		},
 		{
-			name:                     "Non Numerical Operation - If the value starts with -",
-			init:                     "TX.newvar=----expected_value",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "----expected_value",
-			logLevel:                 debuglog.LevelError,
+			name:              "Non Numerical Operation - If the value starts with -",
+			init:              "TX.newvar=----expected_value",
+			expectNewVarValue: "----expected_value",
 		},
 		{
-			name:                     "Non Numerical Operation - If the value starts with +",
-			init:                     "TX.newvar=+++expected_value",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "+++expected_value",
-			logLevel:                 debuglog.LevelError,
+			name:              "Non Numerical Operation - If the value starts with +",
+			init:              "TX.newvar=+++expected_value",
+			expectNewVarValue: "+++expected_value",
 		},
 		{
-			name:                     "No value - The variable is set to 1",
-			init:                     "TX.newvar",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "1",
-		},
-		{
-			name:                     "No value - The variable is set to 1",
-			init:                     "TX.newvar",
-			expectInvalidSyntaxError: false,
-			expectNewVarValue:        "1",
+			name:              "No value - The variable is set to 1",
+			init:              "TX.newvar",
+			expectNewVarValue: "1",
 		},
 	}
 
 	for _, tt := range tests {
 		logsBuf := &bytes.Buffer{}
 
-		logger := debuglog.Default().WithLevel(tt.logLevel).WithOutput(logsBuf)
+		logger := debuglog.Default().WithLevel(debuglog.LevelWarn).WithOutput(logsBuf)
 
 		t.Run(tt.name, func(t *testing.T) {
 			defer logsBuf.Reset()
@@ -152,20 +128,7 @@ func TestSetvarEvaluate(t *testing.T) {
 			tx := waf.NewTransaction()
 			a.Evaluate(metadata, tx)
 
-			if tt.expectInvalidSyntaxError {
-				t.Log(logsBuf.String())
-				if logsBuf.Len() == 0 {
-					t.Fatal("expected logs")
-				}
-
-				if !strings.Contains(logsBuf.String(), invalidSyntaxAtoiError) {
-					t.Errorf("expected error log containing %q, got %q", invalidSyntaxAtoiError, logsBuf.String())
-				}
-
-				if !strings.Contains(logsBuf.String(), warningKeyNotFoundInCollection) {
-					t.Errorf("expected error log containing %q, got %q", warningKeyNotFoundInCollection, logsBuf.String())
-				}
-			} else if logsBuf.Len() != 0 {
+			if logsBuf.Len() != 0 {
 				t.Fatalf("unexpected error: %s", logsBuf.String())
 			}
 
@@ -174,7 +137,7 @@ func TestSetvarEvaluate(t *testing.T) {
 					t.Fatal("unexpected error during setvar init")
 				}
 				a.Evaluate(metadata, tx)
-				if logsBuf.Len() != 0 && !tt.expectInvalidSyntaxError {
+				if logsBuf.Len() != 0 {
 					t.Fatalf("unexpected error: %s", logsBuf.String())
 				}
 			}

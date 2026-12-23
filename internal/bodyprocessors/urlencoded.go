@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/corazawaf/coraza/v3/collection"
 	"github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
 	"github.com/corazawaf/coraza/v3/internal/collections"
 	urlutil "github.com/corazawaf/coraza/v3/internal/url"
@@ -20,13 +21,15 @@ func (*urlencodedBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.T
 	if err != nil {
 		return err
 	}
-	// ParseQuery itself stops once options.ArgumentLimit total pairs have
-	// been parsed (see GHSA-3ww9-vw83-9w5x): the copy below never needs to
-	// re-enforce the cap, since values can never hold more than the limit.
-	values, truncated := urlutil.ParseQuery(b, '&', options.ArgumentLimit)
+	// ParseQueryOrdered stops once options.ArgumentLimit pairs have been parsed
+	// (see GHSA-3ww9-vw83-9w5x), so the copy below never exceeds the cap.
+	pairs, truncated := urlutil.ParseQueryOrdered(b, '&', options.ArgumentLimit)
 	argsCol := v.ArgsPost()
-	for k, vs := range values {
-		argsCol.Set(k, vs)
+	// Add, not Set: ARGS_POST folds key case, so "user" and "User" share an
+	// entry and a Set would discard the other's values.
+	for _, kv := range pairs {
+		argsCol.Add(kv.Key, kv.Value)
+		addPHPAlias(argsCol, kv.Key, kv.Value)
 	}
 	bodyLen := strconv.Itoa(len(b))
 	if truncated {
@@ -35,6 +38,15 @@ func (*urlencodedBodyProcessor) ProcessRequest(reader io.Reader, v plugintypes.T
 	v.RequestBody().(*collections.Single).Set(b)
 	v.RequestBodyLength().(*collections.Single).Set(bodyLen)
 	return nil
+}
+
+// addPHPAlias also files the pair under the name a PHP backend would use.
+func addPHPAlias(col collection.Map, key, value string) {
+	if alias := urlutil.PHPName(key); alias != "" && alias != key {
+		if ac, ok := col.(interface{ AddAlias(key, value string) }); ok {
+			ac.AddAlias(alias, value)
+		}
+	}
 }
 
 func (*urlencodedBodyProcessor) ProcessResponse(reader io.Reader, v plugintypes.TransactionVariables, options plugintypes.BodyProcessorOptions) error {
