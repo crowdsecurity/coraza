@@ -200,6 +200,8 @@ func (v RuleVariable) Name() string {
 		return "AUTH_TYPE"
 	case FullRequest:
 		return "FULL_REQUEST"
+	case PathInfo:
+		return "PATH_INFO"
 	case MultipartBoundaryQuoted:
 		return "MULTIPART_BOUNDARY_QUOTED"
 	case MultipartBoundaryWhitespace:
@@ -226,8 +228,6 @@ func (v RuleVariable) Name() string {
 		return "MULTIPART_STRICT_ERROR"
 	case MultipartUnmatchedBoundary:
 		return "MULTIPART_UNMATCHED_BOUNDARY"
-	case PathInfo:
-		return "PATH_INFO"
 	case Sessionid:
 		return "SESSIONID"
 	case Userid:
@@ -414,6 +414,7 @@ var rulemapRev = map[string]RuleVariable{
 	"TIME_YEAR":                        TimeYear,
 	"AUTH_TYPE":                        AuthType,
 	"FULL_REQUEST":                     FullRequest,
+	"PATH_INFO":                        PathInfo,
 	"MULTIPART_BOUNDARY_QUOTED":        MultipartBoundaryQuoted,
 	"MULTIPART_BOUNDARY_WHITESPACE":    MultipartBoundaryWhitespace,
 	"MULTIPART_CRLF_LF_LINES":          MultipartCrlfLfLines,
@@ -427,7 +428,6 @@ var rulemapRev = map[string]RuleVariable{
 	"MULTIPART_MISSING_SEMICOLON":      MultipartMissingSemicolon,
 	"MULTIPART_STRICT_ERROR":           MultipartStrictError,
 	"MULTIPART_UNMATCHED_BOUNDARY":     MultipartUnmatchedBoundary,
-	"PATH_INFO":                        PathInfo,
 	"SESSIONID":                        Sessionid,
 	"USERID":                           Userid,
 	"IP":                               IP,
